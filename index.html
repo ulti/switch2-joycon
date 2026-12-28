@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Joy-Con 2 — Web Bluetooth Input Inspector</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-pills" aria-hidden="true">
+            <span class="pill pill-l"></span>
+            <span class="pill pill-r"></span>
+          </div>
+          <div>
+            <h1>Joy-Con 2 Web Bluetooth Inspector</h1>
+            <p class="subtitle">
+              Live BLE GATT input state — buttons, 12-bit sticks, optical mouse sensor, 6-axis IMU &amp; raw 63-byte packet inspector
+            </p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <label class="toggle-chip" title="Fall back to scanning any Nintendo 0x0553 or Joy-Con BLE device instead of strict L/R PID filters">
+            <input type="checkbox" id="relaxedFilterToggle" />
+            <span>Relaxed BLE filter</span>
+          </label>
+          <button type="button" id="simulateBtn" class="btn btn-ghost">
+            Simulate Input
+          </button>
+        </div>
+      </header>
+
+      <div id="unsupportedBanner" class="banner banner-warn hidden">
+        <strong>Web Bluetooth API is not available in this browser.</strong>
+        Open this page in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> over
+        <code>http://localhost</code> or <code>https://</code>.
+      </div>
+
+      <div id="errorBanner" class="banner banner-error hidden">
+        <span id="errorText"></span>
+        <button type="button" id="dismissErrorBtn" class="btn-icon" aria-label="Dismiss">&times;</button>
+      </div>
+
+      <section class="quickstart">
+        <div class="step"><span class="step-num">1</span> Hold the small <strong>Sync</strong> button on the Joy-Con 2 rail until the LEDs flash.</div>
+        <div class="step"><span class="step-num">2</span> Click <strong>Connect L</strong> or <strong>Connect R</strong> below (do <em>not</em> pair in Windows Settings first).</div>
+        <div class="step"><span class="step-num">3</span> Select the controller in Chrome's Bluetooth picker and press <strong>Pair</strong>.</div>
+      </section>
+
+      <main class="controllers-grid">
+        <!-- LEFT JOY-CON 2 -->
+        <article class="controller-card card-l" data-side="L">
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="status-dot" id="dot-L"></span>
+              <div>
+                <h2>Joy-Con 2 (L)</h2>
+                <div class="meta-line" id="meta-L">Disconnected</div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="btn btn-l" id="connect-L">Connect L</button>
+              <button type="button" class="btn btn-ghost hidden" id="disconnect-L">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="device-controls" id="controls-L">
+            <div class="led-group">
+              <span class="micro-label">Player LEDs</span>
+              <div class="led-buttons" data-side="L">
+                <button type="button" class="led-btn active" data-bit="1" title="LED 1">1</button>
+                <button type="button" class="led-btn" data-bit="2" title="LED 2">2</button>
+                <button type="button" class="led-btn" data-bit="4" title="LED 3">3</button>
+                <button type="button" class="led-btn" data-bit="8" title="LED 4">4</button>
+              </div>
+            </div>
+            <div class="ctrl-right">
+              <span class="badge" id="hz-L">0 Hz</span>
+              <span class="badge hidden" id="batt-L">-- V</span>
+              <button type="button" class="btn btn-sm btn-ghost" id="chime-L" disabled>Chime</button>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <!-- Left Visual Silhouette -->
+            <div class="visual-pane">
+              <svg class="joycon-svg" viewBox="0 0 180 390" id="svg-L" aria-label="Joy-Con 2 Left diagram">
+                <!-- ZL & L triggers -->
+                <path class="btn-shape" data-btn="zl" d="M 38 14 C 55 4, 118 4, 134 12 L 134 26 L 38 26 Z" />
+                <text class="btn-label" x="86" y="19">ZL</text>
+
+                <path class="btn-shape" data-btn="l" d="M 28 36 C 46 22, 118 22, 138 28 L 138 44 C 110 42, 60 44, 34 56 Z" />
+                <text class="btn-label" x="84" y="39">L</text>
+
+                <!-- Body shell -->
+                <path class="shell-body shell-l" d="M 90 36 L 140 36 C 146 36, 150 40, 150 46 L 150 344 C 150 350, 146 354, 140 354 L 90 354 C 46 354, 24 328, 24 286 L 24 104 C 24 62, 46 36, 90 36 Z" />
+
+                <!-- Accent ring under stick -->
+                <circle class="accent-ring accent-l" cx="84" cy="128" r="32" />
+
+                <!-- Rail SL / SR buttons -->
+                <rect class="btn-shape rail-btn" data-btn="sl" x="152" y="96" width="16" height="54" rx="5" />
+                <text class="btn-label-sm" x="160" y="126" transform="rotate(90 160 126)">SL</text>
+
+                <rect class="btn-shape rail-btn" data-btn="sr" x="152" y="236" width="16" height="54" rx="5" />
+                <text class="btn-label-sm" x="160" y="266" transform="rotate(90 160 266)">SR</text>
+
+                <!-- Minus button -->
+                <rect class="btn-shape" data-btn="minus" x="114" y="64" width="22" height="7" rx="2" />
+
+                <!-- Analog Stick -->
+                <circle class="stick-well" cx="84" cy="128" r="27" />
+                <g id="stick-cap-L" transform="translate(84, 128)">
+                  <circle class="btn-shape stick-cap" data-btn="stick" cx="0" cy="0" r="20" />
+                  <circle class="stick-inner" cx="0" cy="0" r="11" />
+                </g>
+
+                <!-- D-Pad -->
+                <g class="dpad-group">
+                  <circle class="btn-shape" data-btn="up" cx="84" cy="204" r="14" />
+                  <path class="dpad-arrow" d="M 84 198 L 89 208 L 79 208 Z" />
+
+                  <circle class="btn-shape" data-btn="down" cx="84" cy="264" r="14" />
+                  <path class="dpad-arrow" d="M 84 270 L 89 260 L 79 260 Z" />
+
+                  <circle class="btn-shape" data-btn="left" cx="54" cy="234" r="14" />
+                  <path class="dpad-arrow" d="M 48 234 L 58 229 L 58 239 Z" />
+
+                  <circle class="btn-shape" data-btn="right" cx="114" cy="234" r="14" />
+                  <path class="dpad-arrow" d="M 120 234 L 110 229 L 110 239 Z" />
+                </g>
+
+                <!-- Capture button -->
+                <rect class="btn-shape" data-btn="capture" x="104" y="294" width="22" height="22" rx="4" />
+                <circle class="btn-glyph" cx="115" cy="305" r="5" />
+              </svg>
+
+              <div class="active-pills" id="pills-L">
+                <span class="muted">No buttons pressed</span>
+              </div>
+            </div>
+
+            <!-- Left Sensors Pane -->
+            <div class="sensors-pane">
+              <!-- Stick Plot -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>Analog Stick</h3>
+                  <button type="button" class="btn-link" id="recenter-L">Recenter</button>
+                </div>
+                <div class="stick-row">
+                  <div class="xy-pad stick-pad" id="stick-pad-L">
+                    <div class="xy-axis-x"></div>
+                    <div class="xy-axis-y"></div>
+                    <div class="xy-ring"></div>
+                    <div class="xy-dot dot-l" id="stick-dot-L"></div>
+                  </div>
+                  <div class="kv-list">
+                    <div class="kv"><span>Norm X</span><code id="stick-nx-L">0.00</code></div>
+                    <div class="kv"><span>Norm Y</span><code id="stick-ny-L">0.00</code></div>
+                    <div class="kv"><span>Raw 12b</span><code id="stick-raw-L">2048, 2048</code></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Optical Mouse Sensor -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>Optical Mouse Sensor</h3>
+                  <div class="sensor-head-right">
+                    <span class="surface-badge" id="surface-L">Lifted</span>
+                    <button type="button" class="btn-link" id="reset-mouse-L">Reset</button>
+                  </div>
+                </div>
+                <div class="mouse-row">
+                  <canvas class="mouse-canvas" id="mouse-canvas-L" width="140" height="100"></canvas>
+                  <div class="kv-list">
+                    <div class="kv"><span>Delta</span><code id="mouse-delta-L">0, 0</code></div>
+                    <div class="kv"><span>Accum</span><code id="mouse-acc-L">0, 0</code></div>
+                    <div class="kv"><span>Raw 16b</span><code id="mouse-raw-L">0, 0</code></div>
+                    <div class="kv"><span>Surface</span><code id="mouse-cov-L">0x00</code></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 6-Axis IMU -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>6-Axis IMU</h3>
+                  <span class="micro-label" id="imu-status-L">Waiting...</span>
+                </div>
+                <div class="imu-row">
+                  <div class="cube-stage">
+                    <div class="tilt-board board-l" id="tilt-L">
+                      <span>L</span>
+                    </div>
+                  </div>
+                  <div class="imu-bars">
+                    <div class="bar-row"><span>AX</span><div class="bar-track"><div class="bar-fill" id="ax-bar-L"></div></div><code id="ax-val-L">0.00g</code></div>
+                    <div class="bar-row"><span>AY</span><div class="bar-track"><div class="bar-fill" id="ay-bar-L"></div></div><code id="ay-val-L">0.00g</code></div>
+                    <div class="bar-row"><span>AZ</span><div class="bar-track"><div class="bar-fill" id="az-bar-L"></div></div><code id="az-val-L">0.00g</code></div>
+                    <div class="bar-row"><span>GX</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gx-bar-L"></div></div><code id="gx-val-L">0°/s</code></div>
+                    <div class="bar-row"><span>GY</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gy-bar-L"></div></div><code id="gy-val-L">0°/s</code></div>
+                    <div class="bar-row"><span>GZ</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gz-bar-L"></div></div><code id="gz-val-L">0°/s</code></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <details class="raw-details">
+            <summary>Raw Input Report (<span id="raw-len-L">0</span> bytes, seq #<span id="raw-seq-L">0</span>)</summary>
+            <div class="hex-legend">
+              <span class="leg leg-btn">Buttons (04–06)</span>
+              <span class="leg leg-stk">Sticks (0A–0F)</span>
+              <span class="leg leg-mse">Mouse (10–14)</span>
+              <span class="leg leg-imu">IMU (30–3B)</span>
+            </div>
+            <div class="hex-grid" id="hex-L"></div>
+          </details>
+        </article>
+
+        <!-- RIGHT JOY-CON 2 -->
+        <article class="controller-card card-r" data-side="R">
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="status-dot" id="dot-R"></span>
+              <div>
+                <h2>Joy-Con 2 (R)</h2>
+                <div class="meta-line" id="meta-R">Disconnected</div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="btn btn-r" id="connect-R">Connect R</button>
+              <button type="button" class="btn btn-ghost hidden" id="disconnect-R">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="device-controls" id="controls-R">
+            <div class="led-group">
+              <span class="micro-label">Player LEDs</span>
+              <div class="led-buttons" data-side="R">
+                <button type="button" class="led-btn active" data-bit="1" title="LED 1">1</button>
+                <button type="button" class="led-btn active" data-bit="2" title="LED 2">2</button>
+                <button type="button" class="led-btn" data-bit="4" title="LED 3">3</button>
+                <button type="button" class="led-btn" data-bit="8" title="LED 4">4</button>
+              </div>
+            </div>
+            <div class="ctrl-right">
+              <span class="badge" id="hz-R">0 Hz</span>
+              <span class="badge hidden" id="batt-R">-- V</span>
+              <button type="button" class="btn btn-sm btn-ghost" id="chime-R" disabled>Chime</button>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <!-- Right Visual Silhouette -->
+            <div class="visual-pane">
+              <svg class="joycon-svg" viewBox="0 0 180 390" id="svg-R" aria-label="Joy-Con 2 Right diagram">
+                <!-- ZR & R triggers -->
+                <path class="btn-shape" data-btn="zr" d="M 46 12 C 62 4, 125 4, 142 14 L 142 26 L 46 26 Z" />
+                <text class="btn-label" x="94" y="19">ZR</text>
+
+                <path class="btn-shape" data-btn="r" d="M 42 28 C 62 22, 134 22, 152 36 L 146 56 C 120 44, 70 42, 42 44 Z" />
+                <text class="btn-label" x="96" y="39">R</text>
+
+                <!-- Body shell -->
+                <path class="shell-body shell-r" d="M 40 36 L 90 36 C 134 36, 156 62, 156 104 L 156 286 C 156 328, 134 354, 90 354 L 40 354 C 34 354, 30 350, 30 344 L 30 46 C 30 40, 34 36, 40 36 Z" />
+
+                <!-- Rail SL / SR buttons -->
+                <rect class="btn-shape rail-btn" data-btn="sr" x="12" y="96" width="16" height="54" rx="5" />
+                <text class="btn-label-sm" x="20" y="126" transform="rotate(-90 20 126)">SR</text>
+
+                <rect class="btn-shape rail-btn" data-btn="sl" x="12" y="236" width="16" height="54" rx="5" />
+                <text class="btn-label-sm" x="20" y="266" transform="rotate(-90 20 266)">SL</text>
+
+                <!-- Plus button -->
+                <path class="btn-shape" data-btn="plus" d="M 52 57 H 58 V 64 H 65 V 70 H 58 V 77 H 52 V 70 H 45 V 64 H 52 Z" />
+
+                <!-- ABXY Face buttons -->
+                <g class="abxy-group">
+                  <circle class="btn-shape" data-btn="x" cx="96" cy="96" r="14" />
+                  <text class="btn-letter" x="96" y="101">X</text>
+
+                  <circle class="btn-shape" data-btn="b" cx="96" cy="156" r="14" />
+                  <text class="btn-letter" x="96" y="161">B</text>
+
+                  <circle class="btn-shape" data-btn="y" cx="66" cy="126" r="14" />
+                  <text class="btn-letter" x="66" y="131">Y</text>
+
+                  <circle class="btn-shape" data-btn="a" cx="126" cy="126" r="14" />
+                  <text class="btn-letter" x="126" y="131">A</text>
+                </g>
+
+                <!-- Accent ring under stick -->
+                <circle class="accent-ring accent-r" cx="96" cy="230" r="32" />
+
+                <!-- Analog Stick -->
+                <circle class="stick-well" cx="96" cy="230" r="27" />
+                <g id="stick-cap-R" transform="translate(96, 230)">
+                  <circle class="btn-shape stick-cap" data-btn="stick" cx="0" cy="0" r="20" />
+                  <circle class="stick-inner" cx="0" cy="0" r="11" />
+                </g>
+
+                <!-- Home button -->
+                <circle class="btn-shape" data-btn="home" cx="62" cy="288" r="12" />
+                <text class="btn-letter-sm" x="62" y="292">H</text>
+
+                <!-- C button (Switch 2) -->
+                <rect class="btn-shape" data-btn="c" x="51" y="310" width="22" height="22" rx="5" />
+                <text class="btn-letter-sm" x="62" y="325">C</text>
+              </svg>
+
+              <div class="active-pills" id="pills-R">
+                <span class="muted">No buttons pressed</span>
+              </div>
+            </div>
+
+            <!-- Right Sensors Pane -->
+            <div class="sensors-pane">
+              <!-- Stick Plot -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>Analog Stick</h3>
+                  <button type="button" class="btn-link" id="recenter-R">Recenter</button>
+                </div>
+                <div class="stick-row">
+                  <div class="xy-pad stick-pad" id="stick-pad-R">
+                    <div class="xy-axis-x"></div>
+                    <div class="xy-axis-y"></div>
+                    <div class="xy-ring"></div>
+                    <div class="xy-dot dot-r" id="stick-dot-R"></div>
+                  </div>
+                  <div class="kv-list">
+                    <div class="kv"><span>Norm X</span><code id="stick-nx-R">0.00</code></div>
+                    <div class="kv"><span>Norm Y</span><code id="stick-ny-R">0.00</code></div>
+                    <div class="kv"><span>Raw 12b</span><code id="stick-raw-R">2048, 2048</code></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Optical Mouse Sensor -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>Optical Mouse Sensor</h3>
+                  <div class="sensor-head-right">
+                    <span class="surface-badge" id="surface-R">Lifted</span>
+                    <button type="button" class="btn-link" id="reset-mouse-R">Reset</button>
+                  </div>
+                </div>
+                <div class="mouse-row">
+                  <canvas class="mouse-canvas" id="mouse-canvas-R" width="140" height="100"></canvas>
+                  <div class="kv-list">
+                    <div class="kv"><span>Delta</span><code id="mouse-delta-R">0, 0</code></div>
+                    <div class="kv"><span>Accum</span><code id="mouse-acc-R">0, 0</code></div>
+                    <div class="kv"><span>Raw 16b</span><code id="mouse-raw-R">0, 0</code></div>
+                    <div class="kv"><span>Surface</span><code id="mouse-cov-R">0x00</code></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 6-Axis IMU -->
+              <section class="sensor-box">
+                <div class="sensor-head">
+                  <h3>6-Axis IMU</h3>
+                  <span class="micro-label" id="imu-status-R">Waiting...</span>
+                </div>
+                <div class="imu-row">
+                  <div class="cube-stage">
+                    <div class="tilt-board board-r" id="tilt-R">
+                      <span>R</span>
+                    </div>
+                  </div>
+                  <div class="imu-bars">
+                    <div class="bar-row"><span>AX</span><div class="bar-track"><div class="bar-fill" id="ax-bar-R"></div></div><code id="ax-val-R">0.00g</code></div>
+                    <div class="bar-row"><span>AY</span><div class="bar-track"><div class="bar-fill" id="ay-bar-R"></div></div><code id="ay-val-R">0.00g</code></div>
+                    <div class="bar-row"><span>AZ</span><div class="bar-track"><div class="bar-fill" id="az-bar-R"></div></div><code id="az-val-R">0.00g</code></div>
+                    <div class="bar-row"><span>GX</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gx-bar-R"></div></div><code id="gx-val-R">0°/s</code></div>
+                    <div class="bar-row"><span>GY</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gy-bar-R"></div></div><code id="gy-val-R">0°/s</code></div>
+                    <div class="bar-row"><span>GZ</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gz-bar-R"></div></div><code id="gz-val-R">0°/s</code></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <details class="raw-details">
+            <summary>Raw Input Report (<span id="raw-len-R">0</span> bytes, seq #<span id="raw-seq-R">0</span>)</summary>
+            <div class="hex-legend">
+              <span class="leg leg-btn">Buttons (04–06)</span>
+              <span class="leg leg-stk">Sticks (0A–0F)</span>
+              <span class="leg leg-mse">Mouse (10–14)</span>
+              <span class="leg leg-imu">IMU (30–3B)</span>
+            </div>
+            <div class="hex-grid" id="hex-R"></div>
+          </details>
+        </article>
+      </main>
+
+      <section class="log-panel">
+        <div class="log-head">
+          <h3>BLE Connection Log</h3>
+          <button type="button" class="btn-link" id="clearLogBtn">Clear</button>
+        </div>
+        <pre class="log-output" id="logOutput"></pre>
+      </section>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
