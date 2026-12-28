@@ -5,9 +5,9 @@ import {
   cloneAxisMap,
   createEmptyState,
   parseInputReport,
-  quatToCssMatrix3d,
 } from "./joycon2.js";
 import { ACCEL_G_PER_LSB, GYRO_RAD_PER_LSB } from "./imu.js";
+import { drawJoyCon3D } from "./prism3d.js";
 
 const SIDES = ["L", "R"];
 
@@ -365,11 +365,11 @@ function renderSide(side) {
   el(`mouse-cov-${side}`).textContent = `0x${state.mouse.coveredness.toString(16).padStart(2, "0")}`;
   drawMouseCanvas(side, state);
 
-  // IMU (quaternion matrix3d — zero gimbal lock or branch-cut jumps)
+  // IMU (quaternion 3D canvas — zero gimbal lock, zero CSS 3D overflow glitches)
   el(`imu-status-${side}`).textContent = state.imu.available
     ? `P ${state.imu.pitch.toFixed(0)}° · R ${state.imu.roll.toFixed(0)}° · Y ${state.imu.yaw.toFixed(0)}°`
     : "Waiting...";
-  el(`tilt-${side}`).style.transform = quatToCssMatrix3d(state.imu.quat);
+  drawJoyCon3D(el(`tilt-${side}`), state.imu.quat, side);
   const q = state.imu.quat;
   el(`quat-${side}`).textContent = `(${q.w.toFixed(2)}, ${q.x.toFixed(2)}, ${q.y.toFixed(2)}, ${q.z.toFixed(2)})`;
 

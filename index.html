@@ -197,18 +197,7 @@
                 </div>
                 <div class="imu-row">
                   <div class="cube-stage">
-                    <div class="joycon-prism prism-l" id="tilt-L">
-                      <div class="prism-face face-front">
-                        <span class="prism-top-dot"></span>
-                        <span class="prism-label">L</span>
-                        <span class="prism-sub">FRONT</span>
-                      </div>
-                      <div class="prism-face face-back"><span class="prism-sub">BACK</span></div>
-                      <div class="prism-face face-right rail-face"></div>
-                      <div class="prism-face face-left"></div>
-                      <div class="prism-face face-top"></div>
-                      <div class="prism-face face-bottom"></div>
-                    </div>
+                    <canvas class="imu-canvas" id="tilt-L" width="192" height="192" aria-label="Joy-Con 2 Left 3D orientation"></canvas>
                   </div>
                   <div class="imu-bars">
                     <div class="bar-row"><span>AX</span><div class="bar-track"><div class="bar-fill" id="ax-bar-L"></div></div><code id="ax-val-L">0.00g</code></div>
@@ -394,18 +383,7 @@
                 </div>
                 <div class="imu-row">
                   <div class="cube-stage">
-                    <div class="joycon-prism prism-r" id="tilt-R">
-                      <div class="prism-face face-front">
-                        <span class="prism-top-dot"></span>
-                        <span class="prism-label">R</span>
-                        <span class="prism-sub">FRONT</span>
-                      </div>
-                      <div class="prism-face face-back"><span class="prism-sub">BACK</span></div>
-                      <div class="prism-face face-right"></div>
-                      <div class="prism-face face-left rail-face"></div>
-                      <div class="prism-face face-top"></div>
-                      <div class="prism-face face-bottom"></div>
-                    </div>
+                    <canvas class="imu-canvas" id="tilt-R" width="192" height="192" aria-label="Joy-Con 2 Right 3D orientation"></canvas>
                   </div>
                   <div class="imu-bars">
                     <div class="bar-row"><span>AX</span><div class="bar-track"><div class="bar-fill" id="ax-bar-R"></div></div><code id="ax-val-R">0.00g</code></div>
