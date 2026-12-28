@@ -32,6 +32,7 @@ export const PID_MAP = {
 
 const MOUSE_WRAP_MAX = 65536;
 const MOUSE_WRAP_HALF = MOUSE_WRAP_MAX / 2;
+export const MOUSE_LIFT_THRESHOLD = 0x0c00;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -109,7 +110,8 @@ export function createEmptyState(side, axisMap = DEFAULT_AXIS_MAP) {
       dy: 0,
       accX: 0,
       accY: 0,
-      coveredness: 0,
+      squal: 0,
+      lod: 0,
       onSurface: false,
     },
     imu: {
@@ -202,11 +204,18 @@ export function parseInputReport(dataView, state, nowMs = performance.now()) {
     state.stick.y = clamp((rawY - state.stick.centerY) / halfSpan, -1, 1);
   }
 
-  // Optical mouse sensor (bytes 0x10..0x14)
-  if (len >= 0x15) {
+  // Optical mouse sensor (bytes 0x10..0x17: X, Y, surface quality, lift-off distance)
+  if (len >= 0x18) {
     const rawX = dataView.getUint16(0x10, true);
     const rawY = dataView.getUint16(0x12, true);
-    const coveredness = raw[0x14];
+    const squal = dataView.getUint16(0x14, true);
+    const lod = dataView.getUint16(0x16, true);
+
+    const lifted =
+      lod >= MOUSE_LIFT_THRESHOLD ||
+      (lod === 0x00ff && squal === 0) ||
+      (lod === 0 && squal === 0);
+    const onSurface = !lifted;
 
     if (!state.mouse.initialized) {
       state.mouse.rawX = rawX;
@@ -221,12 +230,15 @@ export function parseInputReport(dataView, state, nowMs = performance.now()) {
       state.mouse.rawY = rawY;
       state.mouse.dx = dx;
       state.mouse.dy = dy;
-      state.mouse.accX += dx;
-      state.mouse.accY += dy;
+      if (onSurface) {
+        state.mouse.accX += dx;
+        state.mouse.accY += dy;
+      }
     }
 
-    state.mouse.coveredness = coveredness;
-    state.mouse.onSurface = coveredness !== 0 && coveredness <= 0xf0;
+    state.mouse.squal = squal;
+    state.mouse.lod = lod;
+    state.mouse.onSurface = onSurface;
   }
 
   // Battery voltage (bytes 0x1C..0x1D, mV if in plausible Li-ion range)

@@ -124,7 +124,7 @@ const mouseTrails = {
 function byteRegionClass(i) {
   if (i >= 4 && i <= 6) return "reg-btn";
   if (i >= 10 && i <= 15) return "reg-stk";
-  if (i >= 16 && i <= 20) return "reg-mse";
+  if (i >= 16 && i <= 23) return "reg-mse";
   if (i >= 0x30 && i <= 0x3b) return "reg-imu";
   return "";
 }
@@ -257,7 +257,7 @@ function drawMouseCanvas(side, state) {
   const py = (((h / 2 + state.mouse.accY / scale) % h) + h) % h;
 
   const trail = mouseTrails[side];
-  if (state.mouse.dx !== 0 || state.mouse.dy !== 0) {
+  if (state.mouse.onSurface && (state.mouse.dx !== 0 || state.mouse.dy !== 0)) {
     trail.push({ x: px, y: py });
     if (trail.length > 28) trail.shift();
   }
@@ -362,7 +362,9 @@ function renderSide(side) {
   el(`mouse-delta-${side}`).textContent = `${state.mouse.dx}, ${state.mouse.dy}`;
   el(`mouse-acc-${side}`).textContent = `${state.mouse.accX}, ${state.mouse.accY}`;
   el(`mouse-raw-${side}`).textContent = `${state.mouse.rawX}, ${state.mouse.rawY}`;
-  el(`mouse-cov-${side}`).textContent = `0x${state.mouse.coveredness.toString(16).padStart(2, "0")}`;
+  const sqHex = state.mouse.squal.toString(16).padStart(4, "0");
+  const lodHex = state.mouse.lod.toString(16).padStart(4, "0");
+  el(`mouse-cov-${side}`).textContent = `0x${sqHex} / 0x${lodHex}`;
   drawMouseCanvas(side, state);
 
   // IMU (quaternion 3D canvas — zero gimbal lock, zero CSS 3D overflow glitches)
@@ -589,12 +591,13 @@ function startSimulation() {
       const sy = 2048 + Math.sin(ang) * 1150;
       packStick12Bit(u8, side === "L" ? 10 : 13, sx, sy);
 
-      // Optical mouse Lissajous motion
+      // Optical mouse Lissajous motion (with realistic squal + lod)
       const mx = Math.round(32768 + Math.sin(t * 1.3) * 1200) & 0xffff;
       const my = Math.round(32768 + Math.cos(t * 1.9) * 900) & 0xffff;
       dv.setUint16(0x10, mx, true);
       dv.setUint16(0x12, my, true);
-      u8[0x14] = 0x42; // On surface
+      dv.setUint16(0x14, 0x0058, true); // surface quality
+      dv.setUint16(0x16, 0x0080, true); // flat on surface (< 0x0C00 lift threshold)
 
       // Battery ~3.92V / 4.05V
       dv.setUint16(0x1c, side === "L" ? 3920 : 4050, true);
