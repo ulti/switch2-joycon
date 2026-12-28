@@ -190,12 +190,24 @@
               <section class="sensor-box">
                 <div class="sensor-head">
                   <h3>6-Axis IMU</h3>
-                  <span class="micro-label" id="imu-status-L">Waiting...</span>
+                  <div class="sensor-head-right">
+                    <span class="micro-label" id="imu-status-L">Waiting...</span>
+                    <button type="button" class="btn-link" id="reset-yaw-L">Reset Yaw</button>
+                  </div>
                 </div>
                 <div class="imu-row">
                   <div class="cube-stage">
-                    <div class="tilt-board board-l" id="tilt-L">
-                      <span>L</span>
+                    <div class="joycon-prism prism-l" id="tilt-L">
+                      <div class="prism-face face-front">
+                        <span class="prism-top-dot"></span>
+                        <span class="prism-label">L</span>
+                        <span class="prism-sub">FRONT</span>
+                      </div>
+                      <div class="prism-face face-back"><span class="prism-sub">BACK</span></div>
+                      <div class="prism-face face-right rail-face"></div>
+                      <div class="prism-face face-left"></div>
+                      <div class="prism-face face-top"></div>
+                      <div class="prism-face face-bottom"></div>
                     </div>
                   </div>
                   <div class="imu-bars">
@@ -207,6 +219,15 @@
                     <div class="bar-row"><span>GZ</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gz-bar-L"></div></div><code id="gz-val-L">0°/s</code></div>
                   </div>
                 </div>
+                <details class="imu-remap">
+                  <summary>Axis Map &amp; Quaternion <code id="quat-L">(1.00, 0.00, 0.00, 0.00)</code></summary>
+                  <div class="remap-presets" data-side="L">
+                    <button type="button" class="btn-chip" data-preset="upright">Upright</button>
+                    <button type="button" class="btn-chip" data-preset="flat">Flat</button>
+                    <button type="button" class="btn-chip" data-preset="sidewaysL">Sideways</button>
+                  </div>
+                  <div class="remap-grid" id="remap-L"></div>
+                </details>
               </section>
             </div>
           </div>
@@ -366,12 +387,24 @@
               <section class="sensor-box">
                 <div class="sensor-head">
                   <h3>6-Axis IMU</h3>
-                  <span class="micro-label" id="imu-status-R">Waiting...</span>
+                  <div class="sensor-head-right">
+                    <span class="micro-label" id="imu-status-R">Waiting...</span>
+                    <button type="button" class="btn-link" id="reset-yaw-R">Reset Yaw</button>
+                  </div>
                 </div>
                 <div class="imu-row">
                   <div class="cube-stage">
-                    <div class="tilt-board board-r" id="tilt-R">
-                      <span>R</span>
+                    <div class="joycon-prism prism-r" id="tilt-R">
+                      <div class="prism-face face-front">
+                        <span class="prism-top-dot"></span>
+                        <span class="prism-label">R</span>
+                        <span class="prism-sub">FRONT</span>
+                      </div>
+                      <div class="prism-face face-back"><span class="prism-sub">BACK</span></div>
+                      <div class="prism-face face-right"></div>
+                      <div class="prism-face face-left rail-face"></div>
+                      <div class="prism-face face-top"></div>
+                      <div class="prism-face face-bottom"></div>
                     </div>
                   </div>
                   <div class="imu-bars">
@@ -383,6 +416,15 @@
                     <div class="bar-row"><span>GZ</span><div class="bar-track"><div class="bar-fill bar-gyro" id="gz-bar-R"></div></div><code id="gz-val-R">0°/s</code></div>
                   </div>
                 </div>
+                <details class="imu-remap">
+                  <summary>Axis Map &amp; Quaternion <code id="quat-R">(1.00, 0.00, 0.00, 0.00)</code></summary>
+                  <div class="remap-presets" data-side="R">
+                    <button type="button" class="btn-chip" data-preset="upright">Upright</button>
+                    <button type="button" class="btn-chip" data-preset="flat">Flat</button>
+                    <button type="button" class="btn-chip" data-preset="sidewaysR">Sideways</button>
+                  </div>
+                  <div class="remap-grid" id="remap-R"></div>
+                </details>
               </section>
             </div>
           </div>

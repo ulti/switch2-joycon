@@ -4,7 +4,20 @@
  * Protocol constants and packet layouts verified against:
  *  - mascii/joy-con-2-web-bluetooth-api-demo
  *  - TheFrano/joycon2cpp
+ *  - libsdl-org/SDL (SDL_hidapi_switch2.c)
  */
+
+import {
+  ACCEL_G_PER_LSB,
+  GYRO_RAD_PER_LSB,
+  RAD_TO_DEG,
+  DEFAULT_AXIS_MAP,
+  MahonyFilter,
+  applyAxisMap,
+  quatToEulerDeg,
+} from "./imu.js";
+
+export { AXIS_PRESETS, DEFAULT_AXIS_MAP, quatToCssMatrix3d } from "./imu.js";
 
 export const NINTENDO_COMPANY_ID = 0x0553;
 
@@ -33,7 +46,14 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
-export function createEmptyState(side) {
+export function cloneAxisMap(map = DEFAULT_AXIS_MAP) {
+  return {
+    src: [...map.src],
+    invert: [...map.invert],
+  };
+}
+
+export function createEmptyState(side, axisMap = DEFAULT_AXIS_MAP) {
   return {
     side,
     connected: false,
@@ -94,12 +114,17 @@ export function createEmptyState(side) {
     },
     imu: {
       available: false,
+      axisMap: cloneAxisMap(axisMap),
+      filter: new MahonyFilter(),
+      lastTimestampMs: null,
       accelRaw: { x: 0, y: 0, z: 0 },
       gyroRaw: { x: 0, y: 0, z: 0 },
       accelG: { x: 0, y: 0, z: 0 },
       gyroDps: { x: 0, y: 0, z: 0 },
+      quat: { w: 1, x: 0, y: 0, z: 0 },
       pitch: 0,
       roll: 0,
+      yaw: 0,
     },
     batteryMv: null,
     rawBytes: new Uint8Array(63),
@@ -108,7 +133,7 @@ export function createEmptyState(side) {
   };
 }
 
-export function parseInputReport(dataView, state) {
+export function parseInputReport(dataView, state, nowMs = performance.now()) {
   const len = dataView.byteLength;
   if (len < 7) return state;
 
@@ -227,21 +252,41 @@ export function parseInputReport(dataView, state) {
       state.imu.accelRaw = { x: ax, y: ay, z: az };
       state.imu.gyroRaw = { x: gx, y: gy, z: gz };
 
-      // Approximate scale factors from joycon2cpp / LSM6DS IMU (~4096 LSB/g, ~133.3 LSB/dps)
-      const agx = ax / 4096;
-      const agy = ay / 4096;
-      const agz = az / 4096;
-      state.imu.accelG = { x: agx, y: agy, z: agz };
-      state.imu.gyroDps = {
-        x: (gx * 360) / 48000,
-        y: (gy * 360) / 48000,
-        z: (gz * 360) / 48000,
+      // Map raw hardware axes into body frame (+X Right, +Y Up, +Z Front)
+      const rawAccelG = {
+        x: ax * ACCEL_G_PER_LSB,
+        y: ay * ACCEL_G_PER_LSB,
+        z: az * ACCEL_G_PER_LSB,
+      };
+      const rawGyroRad = {
+        x: gx * GYRO_RAD_PER_LSB,
+        y: gy * GYRO_RAD_PER_LSB,
+        z: gz * GYRO_RAD_PER_LSB,
       };
 
-      // Tilt angles in degrees for 3D preview
-      state.imu.pitch =
-        (Math.atan2(agx, Math.sqrt(agy * agy + agz * agz)) * 180) / Math.PI;
-      state.imu.roll = (Math.atan2(agy, agz) * 180) / Math.PI;
+      const accelG = applyAxisMap(rawAccelG, state.imu.axisMap);
+      const gyroRad = applyAxisMap(rawGyroRad, state.imu.axisMap);
+
+      state.imu.accelG = accelG;
+      state.imu.gyroDps = {
+        x: gyroRad.x * RAD_TO_DEG,
+        y: gyroRad.y * RAD_TO_DEG,
+        z: gyroRad.z * RAD_TO_DEG,
+      };
+
+      const dt =
+        state.imu.lastTimestampMs === null
+          ? 1 / 60
+          : (nowMs - state.imu.lastTimestampMs) / 1000;
+      state.imu.lastTimestampMs = nowMs;
+
+      const q = state.imu.filter.update(accelG, gyroRad, dt);
+      state.imu.quat = q;
+
+      const euler = quatToEulerDeg(q);
+      state.imu.pitch = euler.pitch;
+      state.imu.roll = euler.roll;
+      state.imu.yaw = euler.yaw;
     }
   }
 
@@ -249,12 +294,13 @@ export function parseInputReport(dataView, state) {
 }
 
 export class JoyCon2Connection {
-  constructor(side, { onState, onLog, onDisconnect }) {
+  constructor(side, { onState, onLog, onDisconnect, axisMap = DEFAULT_AXIS_MAP }) {
     this.side = side;
     this.onState = onState;
     this.onLog = onLog || (() => {});
     this.onDisconnect = onDisconnect || (() => {});
-    this.state = createEmptyState(side);
+    this.axisMap = cloneAxisMap(axisMap);
+    this.state = createEmptyState(side, this.axisMap);
     this.device = null;
     this.server = null;
     this.writeChar = null;
@@ -263,6 +309,25 @@ export class JoyCon2Connection {
     this._hzWindowPackets = 0;
     this._boundNotification = this._handleNotification.bind(this);
     this._boundDisconnect = this._handleDisconnect.bind(this);
+  }
+
+  setAxisMap(axisMap) {
+    this.axisMap = cloneAxisMap(axisMap);
+    this.state.imu.axisMap = cloneAxisMap(axisMap);
+    this.state.imu.filter.reset();
+    this.state.imu.lastTimestampMs = null;
+    this.onState(this.state);
+  }
+
+  resetYaw() {
+    this.state.imu.filter.resetYaw();
+    const q = this.state.imu.filter.getDisplayQuat();
+    this.state.imu.quat = q;
+    const euler = quatToEulerDeg(q);
+    this.state.imu.pitch = euler.pitch;
+    this.state.imu.roll = euler.roll;
+    this.state.imu.yaw = euler.yaw;
+    this.onState(this.state);
   }
 
   async connect({ relaxedFilter = false } = {}) {
@@ -471,10 +536,10 @@ export class JoyCon2Connection {
     const dataView = event.target.value;
     if (!dataView) return;
 
-    parseInputReport(dataView, this.state);
+    const now = performance.now();
+    parseInputReport(dataView, this.state, now);
 
     this._hzWindowPackets++;
-    const now = performance.now();
     const elapsed = now - this._hzWindowStart;
     if (elapsed >= 500) {
       this.state.hz = Math.round((this._hzWindowPackets * 1000) / elapsed);
@@ -493,7 +558,7 @@ export class JoyCon2Connection {
 
   _resetAfterDisconnect() {
     const prevLed = this.state.ledMask;
-    this.state = createEmptyState(this.side);
+    this.state = createEmptyState(this.side, this.axisMap);
     this.state.ledMask = prevLed;
     this.device = null;
     this.server = null;

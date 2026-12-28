@@ -709,43 +709,210 @@ body {
   color: var(--text);
 }
 
-/* IMU */
+/* IMU 3D Prism (quaternion matrix3d, no CSS transition to avoid wrap glitches) */
 .cube-stage {
-  width: 82px;
-  height: 82px;
-  perspective: 220px;
+  width: 96px;
+  height: 96px;
+  perspective: 260px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0f1420;
+  background: radial-gradient(circle at center, #151d2e 0%, #0c101a 100%);
   border: 1px solid var(--border);
   border-radius: 8px;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
-.tilt-board {
-  width: 34px;
-  height: 56px;
-  border-radius: 10px;
+.joycon-prism {
+  --pw: 32px;
+  --ph: 58px;
+  --pd: 12px;
+  position: relative;
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.prism-face {
+  position: absolute;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  backface-visibility: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   font-weight: 800;
-  font-size: 0.9rem;
-  transform-style: preserve-3d;
-  transition: transform 0.04s linear;
+  user-select: none;
 }
 
-.board-l {
-  background: linear-gradient(135deg, #1b283b, #0ab9e6);
-  border: 1px solid #67dcfa;
+.face-front,
+.face-back {
+  width: var(--pw);
+  height: var(--ph);
+  border-radius: 6px;
+}
+
+.face-front {
+  transform: translateZ(calc(var(--pd) / 2));
+}
+
+.face-back {
+  transform: rotateY(180deg) translateZ(calc(var(--pd) / 2));
+  background: #141923;
+  color: #64748b;
+}
+
+.face-left,
+.face-right {
+  width: var(--pd);
+  height: var(--ph);
+  left: calc((var(--pw) - var(--pd)) / 2);
+  background: #1c2434;
+}
+
+.face-right {
+  transform: rotateY(90deg) translateZ(calc(var(--pw) / 2));
+}
+
+.face-left {
+  transform: rotateY(-90deg) translateZ(calc(var(--pw) / 2));
+}
+
+.face-top,
+.face-bottom {
+  width: var(--pw);
+  height: var(--pd);
+  top: calc((var(--ph) - var(--pd)) / 2);
+}
+
+.face-top {
+  transform: rotateX(90deg) translateZ(calc(var(--ph) / 2));
+  background: #e2e8f0;
+  border-color: #ffffff;
+}
+
+.face-bottom {
+  transform: rotateX(-90deg) translateZ(calc(var(--ph) / 2));
+  background: #0f141e;
+}
+
+.prism-l .face-front {
+  background: linear-gradient(155deg, #1b283b 10%, #0ab9e6 100%);
+  border-color: #7ee3fc;
   color: #fff;
 }
 
-.board-r {
-  background: linear-gradient(135deg, #2b1d24, #ff4433);
-  border: 1px solid #ff8c80;
+.prism-l .rail-face {
+  background: var(--l-color);
+  border-color: #aef0ff;
+}
+
+.prism-r .face-front {
+  background: linear-gradient(155deg, #2b1d24 10%, #ff4433 100%);
+  border-color: #ff9c92;
   color: #fff;
+}
+
+.prism-r .rail-face {
+  background: var(--r-color);
+  border-color: #ffb8b0;
+}
+
+.prism-top-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(12, 15, 22, 0.55);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+}
+
+.prism-label {
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.prism-sub {
+  font-size: 0.48rem;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+.imu-remap {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.74rem;
+}
+
+.imu-remap summary {
+  cursor: pointer;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+}
+
+.imu-remap summary code {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.remap-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 6px;
+}
+
+.btn-chip {
+  background: #101624;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.btn-chip:hover {
+  border-color: var(--l-color);
+}
+
+.remap-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.remap-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.remap-row select {
+  background: #0f1420;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.73rem;
+}
+
+.remap-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .imu-bars {

@@ -1,8 +1,13 @@
 import {
+  AXIS_PRESETS,
+  DEFAULT_AXIS_MAP,
   JoyCon2Connection,
+  cloneAxisMap,
   createEmptyState,
   parseInputReport,
+  quatToCssMatrix3d,
 } from "./joycon2.js";
+import { ACCEL_G_PER_LSB, GYRO_RAD_PER_LSB } from "./imu.js";
 
 const SIDES = ["L", "R"];
 
@@ -41,7 +46,42 @@ const STICK_CENTER = {
   R: { x: 96, y: 230 },
 };
 
+const BODY_AXIS_LABELS = ["X (Right)", "Y (Up)", "Z (Front)"];
+const RAW_AXIS_LABELS = ["Raw X", "Raw Y", "Raw Z"];
+
 const el = (id) => document.getElementById(id);
+
+function loadSavedAxisMap(side) {
+  try {
+    const raw = localStorage.getItem(`jc2-axis-map-${side}`);
+    if (!raw) return cloneAxisMap(DEFAULT_AXIS_MAP);
+    const parsed = JSON.parse(raw);
+    if (
+      Array.isArray(parsed?.src) &&
+      parsed.src.length === 3 &&
+      Array.isArray(parsed?.invert) &&
+      parsed.invert.length === 3
+    ) {
+      return cloneAxisMap(parsed);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return cloneAxisMap(DEFAULT_AXIS_MAP);
+}
+
+function saveAxisMap(side, map) {
+  try {
+    localStorage.setItem(`jc2-axis-map-${side}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const axisMaps = {
+  L: loadSavedAxisMap("L"),
+  R: loadSavedAxisMap("R"),
+};
 
 // Log helpers
 const logOutput = el("logOutput");
@@ -104,10 +144,81 @@ for (const side of SIDES) {
 
 // Track latest state & render via requestAnimationFrame to stay silky at 60fps
 const latestState = {
-  L: createEmptyState("L"),
-  R: createEmptyState("R"),
+  L: createEmptyState("L", axisMaps.L),
+  R: createEmptyState("R", axisMaps.R),
 };
 const dirty = { L: true, R: true };
+
+// Build per-side IMU axis remap controls
+function syncRemapUI(side) {
+  const container = el(`remap-${side}`);
+  const map = axisMaps[side];
+  for (let i = 0; i < 3; i++) {
+    const sel = container.querySelector(`select[data-axis="${i}"]`);
+    const chk = container.querySelector(`input[data-axis="${i}"]`);
+    if (sel) sel.value = String(map.src[i]);
+    if (chk) chk.checked = Boolean(map.invert[i]);
+  }
+}
+
+function applyNewAxisMap(side, nextMap) {
+  axisMaps[side] = cloneAxisMap(nextMap);
+  saveAxisMap(side, axisMaps[side]);
+  syncRemapUI(side);
+
+  if (simRunning) {
+    latestState[side].imu.axisMap = cloneAxisMap(axisMaps[side]);
+    latestState[side].imu.filter.reset();
+    latestState[side].imu.lastTimestampMs = null;
+    dirty[side] = true;
+  } else {
+    connections[side].setAxisMap(axisMaps[side]);
+  }
+  appendLog(
+    `Updated Joy-Con 2 (${side}) IMU axis map: [${axisMaps[side].src
+      .map((s, i) => `${axisMaps[side].invert[i] ? "-" : "+"}${RAW_AXIS_LABELS[s].slice(-1)}`)
+      .join(", ")}]`,
+  );
+}
+
+for (const side of SIDES) {
+  const container = el(`remap-${side}`);
+  for (let i = 0; i < 3; i++) {
+    const row = document.createElement("div");
+    row.className = "remap-row";
+    row.innerHTML = `
+      <span>${BODY_AXIS_LABELS[i]}</span>
+      <select data-axis="${i}">
+        <option value="0">${RAW_AXIS_LABELS[0]}</option>
+        <option value="1">${RAW_AXIS_LABELS[1]}</option>
+        <option value="2">${RAW_AXIS_LABELS[2]}</option>
+      </select>
+      <label><input type="checkbox" data-axis="${i}" /> Invert</label>
+    `;
+    container.appendChild(row);
+  }
+  syncRemapUI(side);
+
+  container.addEventListener("change", (e) => {
+    const axis = Number(e.target.dataset.axis);
+    if (Number.isNaN(axis)) return;
+    const next = cloneAxisMap(axisMaps[side]);
+    if (e.target.tagName === "SELECT") {
+      next.src[axis] = Number(e.target.value);
+    } else if (e.target.type === "checkbox") {
+      next.invert[axis] = e.target.checked;
+    }
+    applyNewAxisMap(side, next);
+  });
+
+  const presetsEl = document.querySelector(`.remap-presets[data-side="${side}"]`);
+  presetsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-preset]");
+    if (!btn) return;
+    const preset = AXIS_PRESETS[btn.dataset.preset];
+    if (preset) applyNewAxisMap(side, preset);
+  });
+}
 
 function setSignedBar(barEl, ratio) {
   const clamped = Math.max(-1, Math.min(1, ratio));
@@ -154,7 +265,8 @@ function drawMouseCanvas(side, state) {
   for (let i = 0; i < trail.length; i++) {
     const pt = trail[i];
     const alpha = ((i + 1) / trail.length) * 0.55;
-    ctx.fillStyle = side === "L" ? `rgba(10,185,230,${alpha})` : `rgba(255,68,51,${alpha})`;
+    ctx.fillStyle =
+      side === "L" ? `rgba(10,185,230,${alpha})` : `rgba(255,68,51,${alpha})`;
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
     ctx.fill();
@@ -230,7 +342,10 @@ function renderSide(side) {
   const base = STICK_CENTER[side];
   const capDx = state.stick.x * 11;
   const capDy = -state.stick.y * 11;
-  cap.setAttribute("transform", `translate(${(base.x + capDx).toFixed(1)}, ${(base.y + capDy).toFixed(1)})`);
+  cap.setAttribute(
+    "transform",
+    `translate(${(base.x + capDx).toFixed(1)}, ${(base.y + capDy).toFixed(1)})`,
+  );
 
   // Stick XY pad
   const stickDot = el(`stick-dot-${side}`);
@@ -250,11 +365,13 @@ function renderSide(side) {
   el(`mouse-cov-${side}`).textContent = `0x${state.mouse.coveredness.toString(16).padStart(2, "0")}`;
   drawMouseCanvas(side, state);
 
-  // IMU
+  // IMU (quaternion matrix3d — zero gimbal lock or branch-cut jumps)
   el(`imu-status-${side}`).textContent = state.imu.available
-    ? `Pitch ${state.imu.pitch.toFixed(0)}° · Roll ${state.imu.roll.toFixed(0)}°`
+    ? `P ${state.imu.pitch.toFixed(0)}° · R ${state.imu.roll.toFixed(0)}° · Y ${state.imu.yaw.toFixed(0)}°`
     : "Waiting...";
-  el(`tilt-${side}`).style.transform = `rotateX(${state.imu.pitch.toFixed(1)}deg) rotateY(${state.imu.roll.toFixed(1)}deg)`;
+  el(`tilt-${side}`).style.transform = quatToCssMatrix3d(state.imu.quat);
+  const q = state.imu.quat;
+  el(`quat-${side}`).textContent = `(${q.w.toFixed(2)}, ${q.x.toFixed(2)}, ${q.y.toFixed(2)}, ${q.z.toFixed(2)})`;
 
   setSignedBar(el(`ax-bar-${side}`), state.imu.accelG.x / 2);
   setSignedBar(el(`ay-bar-${side}`), state.imu.accelG.y / 2);
@@ -263,14 +380,14 @@ function renderSide(side) {
   el(`ay-val-${side}`).textContent = `${state.imu.accelG.y.toFixed(2)}g`;
   el(`az-val-${side}`).textContent = `${state.imu.accelG.z.toFixed(2)}g`;
 
-  setSignedBar(el(`gx-bar-${side}`), state.imu.gyroDps.x / 250);
-  setSignedBar(el(`gy-bar-${side}`), state.imu.gyroDps.y / 250);
-  setSignedBar(el(`gz-bar-${side}`), state.imu.gyroDps.z / 250);
+  setSignedBar(el(`gx-bar-${side}`), state.imu.gyroDps.x / 400);
+  setSignedBar(el(`gy-bar-${side}`), state.imu.gyroDps.y / 400);
+  setSignedBar(el(`gz-bar-${side}`), state.imu.gyroDps.z / 400);
   el(`gx-val-${side}`).textContent = `${Math.round(state.imu.gyroDps.x)}°/s`;
   el(`gy-val-${side}`).textContent = `${Math.round(state.imu.gyroDps.y)}°/s`;
   el(`gz-val-${side}`).textContent = `${Math.round(state.imu.gyroDps.z)}°/s`;
 
-  // Raw hex grid (only update cells when open or length changed to keep CPU tiny)
+  // Raw hex grid (only update cells when open to keep CPU tiny)
   el(`raw-len-${side}`).textContent = String(state.lastReportLen);
   el(`raw-seq-${side}`).textContent = String(state.counter);
   const details = el(`hex-${side}`).closest("details");
@@ -301,6 +418,7 @@ requestAnimationFrame(frameLoop);
 const connections = {};
 for (const side of SIDES) {
   connections[side] = new JoyCon2Connection(side, {
+    axisMap: axisMaps[side],
     onState: (state) => {
       latestState[side] = state;
       dirty[side] = true;
@@ -357,6 +475,17 @@ for (const side of SIDES) {
     connections[side].resetMouseOrigin();
   });
 
+  el(`reset-yaw-${side}`).addEventListener("click", () => {
+    if (simRunning) {
+      latestState[side].imu.filter.resetYaw();
+      latestState[side].imu.quat = latestState[side].imu.filter.getDisplayQuat();
+      dirty[side] = true;
+      return;
+    }
+    connections[side].resetYaw();
+    appendLog(`Reset yaw heading for Joy-Con 2 (${side}).`);
+  });
+
   el(`chime-${side}`).addEventListener("click", async () => {
     try {
       await connections[side].playChime(0x04);
@@ -404,6 +533,10 @@ function packStick12Bit(buf, offset, x, y) {
   buf[offset + 2] = (cy >> 4) & 0xff;
 }
 
+function clampI16(v) {
+  return Math.max(-32768, Math.min(32767, Math.round(v)));
+}
+
 function startSimulation() {
   simRunning = true;
   simTick = 0;
@@ -412,15 +545,25 @@ function startSimulation() {
   appendLog("Started synthetic 63-byte Joy-Con 2 packet simulation (60 Hz).");
 
   for (const side of SIDES) {
-    latestState[side] = createEmptyState(side);
+    latestState[side] = createEmptyState(side, axisMaps[side]);
     latestState[side].connected = true;
     latestState[side].deviceName = `Simulated Joy-Con 2 (${side})`;
     latestState[side].hz = 60;
     mouseTrails[side] = [];
   }
 
+  // Track simulated true quaternions so accel & gyro are physically consistent
+  const simQuats = {
+    L: { w: 1, x: 0, y: 0, z: 0 },
+    R: { w: 1, x: 0, y: 0, z: 0 },
+  };
+  let lastSimMs = performance.now();
+
   simTimer = setInterval(() => {
     simTick++;
+    const nowMs = performance.now();
+    const dt = Math.min(0.05, Math.max(0.005, (nowMs - lastSimMs) / 1000));
+    lastSimMs = nowMs;
     const t = simTick / 60;
 
     for (const side of SIDES) {
@@ -456,18 +599,37 @@ function startSimulation() {
       // Battery ~3.92V / 4.05V
       dv.setUint16(0x1c, side === "L" ? 3920 : 4050, true);
 
-      // IMU common report marker + smooth tilt
-      u8[0x29] = 0x01;
-      const pitchRad = Math.sin(t * 1.4 + (side === "R" ? 1 : 0)) * 0.55;
-      const rollRad = Math.cos(t * 1.1) * 0.65;
-      dv.setInt16(0x30, Math.round(Math.sin(pitchRad) * 4096), true);
-      dv.setInt16(0x32, Math.round(Math.sin(rollRad) * 4096), true);
-      dv.setInt16(0x34, Math.round(Math.cos(pitchRad) * Math.cos(rollRad) * 4096), true);
-      dv.setInt16(0x36, Math.round(Math.cos(t * 1.4) * 14000), true);
-      dv.setInt16(0x38, Math.round(-Math.sin(t * 1.1) * 12000), true);
-      dv.setInt16(0x3a, Math.round(Math.sin(t * 0.8) * 8000), true);
+      // Smooth 3D angular velocity (exercises full pitch, yaw, roll past 90/180 deg)
+      const wx = Math.sin(t * 0.9 + (side === "R" ? 1.2 : 0)) * 1.1;
+      const wy = (side === "L" ? 0.7 : -0.85) + Math.cos(t * 0.6) * 0.4;
+      const wz = Math.cos(t * 1.1) * 0.8;
 
-      parseInputReport(dv, latestState[side]);
+      const q = simQuats[side];
+      const halfDt = 0.5 * dt;
+      const nw = q.w + (-q.x * wx - q.y * wy - q.z * wz) * halfDt;
+      const nx = q.x + (q.w * wx + q.y * wz - q.z * wy) * halfDt;
+      const ny = q.y + (q.w * wy - q.x * wz + q.z * wx) * halfDt;
+      const nz = q.z + (q.w * wz + q.x * wy - q.y * wx) * halfDt;
+      const n = Math.hypot(nw, nx, ny, nz) || 1;
+      q.w = nw / n;
+      q.x = nx / n;
+      q.y = ny / n;
+      q.z = nz / n;
+
+      // Body-frame proper acceleration of gravity (world Up (0,1,0) rotated into body frame)
+      const axG = 2 * (q.x * q.y + q.w * q.z);
+      const ayG = 1 - 2 * (q.x * q.x + q.z * q.z);
+      const azG = 2 * (q.y * q.z - q.w * q.x);
+
+      u8[0x29] = 0x01;
+      dv.setInt16(0x30, clampI16(axG / ACCEL_G_PER_LSB), true);
+      dv.setInt16(0x32, clampI16(ayG / ACCEL_G_PER_LSB), true);
+      dv.setInt16(0x34, clampI16(azG / ACCEL_G_PER_LSB), true);
+      dv.setInt16(0x36, clampI16(wx / GYRO_RAD_PER_LSB), true);
+      dv.setInt16(0x38, clampI16(wy / GYRO_RAD_PER_LSB), true);
+      dv.setInt16(0x3a, clampI16(wz / GYRO_RAD_PER_LSB), true);
+
+      parseInputReport(dv, latestState[side], nowMs);
       dirty[side] = true;
     }
   }, 16);
@@ -482,7 +644,7 @@ function stopSimulation() {
   simBtn.textContent = "Simulate Input";
   simBtn.classList.remove("active-sim");
   for (const side of SIDES) {
-    latestState[side] = createEmptyState(side);
+    latestState[side] = createEmptyState(side, axisMaps[side]);
     mouseTrails[side] = [];
     dirty[side] = true;
   }
